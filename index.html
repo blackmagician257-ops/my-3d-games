@@ -1,13 +1,451 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My Game</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Human Runner</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;overflow:hidden;
+ background:#87ceeb;
+ font-family:Arial,sans-serif;
+ touch-action:none;
+}
+canvas{display:block}
+#hud{
+ position:absolute;top:15px;width:100%;
+ display:flex;justify-content:space-around;
+ color:white;font-size:20px;font-weight:bold;
+ text-shadow:0 2px 5px black;
+ pointer-events:none;
+}
+#menu{
+ position:absolute;inset:0;
+ display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
+ background:#0008;color:white;
+ text-align:center;
+}
+#menu h1{font-size:35px;color:#ffdd33}
+#menu button{
+ background:#00bb66;color:white;
+ padding:16px 45px;border:0;
+ border-radius:12px;font-size:22px;
+ font-weight:bold;
+}
+#controls{
+ position:absolute;bottom:20px;width:100%;
+ display:flex;justify-content:space-around;
+ align-items:center;
+}
+.control{
+ width:65px;height:65px;
+ border:2px solid white;border-radius:50%;
+ background:#111a;color:white;
+ font-size:28px;
+}
+#jump{background:#ff9800}
+</style>
 </head>
-<body style="background:#10182b;color:white;text-align:center;padding-top:100px;font-family:Arial">
-<h1>MY FIRST GAME</h1>
-<h2>GAME IS WORKING!</h2>
-<button onclick="alert('Game Started!')">START GAME</button>
+
+<body>
+
+<div id="hud">
+ <div>🏆 Score: <span id="score">0</span></div>
+ <div>🪙 Coins: <span id="coins">0</span></div>
+</div>
+
+<div id="menu">
+ <h1>3D HUMAN RUNNER</h1>
+ <p>Run • Jump • Collect Coins</p>
+ <button id="start">START GAME</button>
+</div>
+
+<div id="controls">
+ <button class="control" id="left">◀</button>
+ <button class="control" id="jump">⬆</button>
+ <button class="control" id="right">▶</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+if(typeof THREE==="undefined"){
+ document.getElementById("menu").innerHTML=
+ "<h2>Game loading failed</h2><p>Check your internet connection and refresh.</p>";
+ throw new Error("Three.js not loaded");
+}
+
+// SCENE
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,35,110);
+
+const camera=new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,0.1,200
+);
+camera.position.set(0,6,10);
+camera.lookAt(0,1,-7);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+// LIGHTS
+scene.add(new THREE.HemisphereLight(0xffffff,0x667788,2));
+
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(5,12,5);
+light.castShadow=true;
+scene.add(light);
+
+// MATERIAL
+function material(color){
+ return new THREE.MeshStandardMaterial({color});
+}
+
+// OBJECT CREATION
+function box(w,h,d,color,x,y,z){
+ const obj=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),material(color)
+ );
+ obj.position.set(x,y,z);
+ obj.castShadow=true;
+ obj.receiveShadow=true;
+ scene.add(obj);
+ return obj;
+}
+
+// ROAD
+box(9,0.2,150,0x333333,0,-0.15,-45);
+
+// ROAD EDGES
+box(0.2,0.3,150,0xffffff,-4.5,0,-45);
+box(0.2,0.3,150,0xffffff,4.5,0,-45);
+
+// ROAD LINES
+let lines=[];
+for(let z=5;z>-110;z-=7){
+ lines.push(box(0.1,0.03,3,0xffffff,-1.5,0,z));
+ lines.push(box(0.1,0.03,3,0xffffff,1.5,0,z));
+}
+
+// GRASS
+box(100,0.2,150,0x339944,0,-0.3,-45);
+
+// ROAD AGAIN (on top of grass)
+box(9,0.2,150,0x333333,0,-0.15,-45);
+
+for(let z=5;z>-110;z-=7){
+ box(0.1,0.03,3,0xffffff,-1.5,-0.03,z);
+ box(0.1,0.03,3,0xffffff,1.5,-0.03,z);
+}
+
+// TREES
+function tree(x,z){
+ const trunk=box(0.5,2,0.5,0x704020,x,1,z);
+ const top=new THREE.Mesh(
+  new THREE.ConeGeometry(1.5,3,8),
+  material(0x087c29)
+ );
+ top.position.set(x,3.2,z);
+ scene.add(top);
+}
+for(let z=-100;z<20;z+=10){
+ tree(-7,z);
+ tree(7,z);
+}
+
+// HUMAN PLAYER
+const player=new THREE.Group();
+scene.add(player);
+
+function humanPart(w,h,d,color,x,y,z){
+ const p=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),material(color)
+ );
+ p.position.set(x,y,z);
+ p.castShadow=true;
+ player.add(p);
+ return p;
+}
+
+// BODY
+humanPart(0.75,0.95,0.4,0x0088ff,0,1.35,0);
+
+// HEAD
+const head=new THREE.Mesh(
+ new THREE.SphereGeometry(0.32,20,20),
+ material(0xffc28b)
+);
+head.position.set(0,2.1,0);
+player.add(head);
+
+// HAIR
+const hair=new THREE.Mesh(
+ new THREE.SphereGeometry(0.33,16,12,0,Math.PI*2,0,Math.PI/2),
+ material(0x222222)
+);
+hair.position.set(0,2.23,0);
+player.add(hair);
+
+// ARMS
+const armL=new THREE.Group();
+armL.position.set(-0.48,1.72,0);
+player.add(armL);
+const leftArm=box(0.22,0.7,0.22,0xffc28b,0,0,0);
+scene.remove(leftArm);
+armL.add(leftArm);
+
+const armR=new THREE.Group();
+armR.position.set(0.48,1.72,0);
+player.add(armR);
+const rightArm=box(0.22,0.7,0.22,0xffc28b,0,0,0);
+scene.remove(rightArm);
+armR.add(rightArm);
+
+// LEGS
+const legL=new THREE.Group();
+legL.position.set(-0.22,0.9,0);
+player.add(legL);
+const l1=box(0.28,0.8,0.3,0x222255,0,-0.35,0);
+scene.remove(l1);
+legL.add(l1);
+
+const legR=new THREE.Group();
+legR.position.set(0.22,0.9,0);
+player.add(legR);
+const l2=box(0.28,0.8,0.3,0x222255,0,-0.35,0);
+scene.remove(l2);
+legR.add(l2);
+
+// SHOES
+const shoeL=box(0.35,0.2,0.5,0xffffff,-0.22,0.12,0.12);
+const shoeR=box(0.35,0.2,0.5,0xffffff,0.22,0.12,0.12);
+player.remove(shoeL);
+player.remove(shoeR);
+legL.add(shoeL);
+legR.add(shoeR);
+
+// GAME VARIABLES
+let lane=0;
+let score=0;
+let coinCount=0;
+let speed=14;
+let running=false;
+let jumping=false;
+let jumpVelocity=0;
+let spawnTimer=0;
+let coinTimer=0;
+
+let obstacles=[];
+let coins=[];
+
+const clock=new THREE.Clock();
+
+// CONTROLS
+function move(dir){
+ if(running){
+  lane=Math.max(-1,Math.min(1,lane+dir));
+ }
+}
+function jump(){
+ if(running && !jumping){
+  jumping=true;
+  jumpVelocity=11;
+ }
+}
+document.getElementById("left").onclick=()=>move(-1);
+document.getElementById("right").onclick=()=>move(1);
+document.getElementById("jump").onclick=jump;
+
+// KEYBOARD
+addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")move(-1);
+ if(e.key==="ArrowRight"||e.key==="d")move(1);
+ if(e.key==="ArrowUp"||e.key===" ")jump();
+});
+
+// SPAWN OBSTACLE
+function spawnObstacle(){
+ const x=[-3,0,3][Math.floor(Math.random()*3)];
+ const o=box(1.2,1.4,1.2,0xff3333,x,0.7,-75);
+ obstacles.push(o);
+}
+
+// SPAWN COIN
+function spawnCoin(){
+ const x=[-3,0,3][Math.floor(Math.random()*3)];
+
+ const c=new THREE.Mesh(
+  new THREE.TorusGeometry(0.4,0.12,10,24),
+  new THREE.MeshStandardMaterial({
+   color:0xffcc00,
+   metalness:0.7,
+   roughness:0.2
+  })
+ );
+ c.position.set(x,1.5,-75);
+ scene.add(c);
+ coins.push(c);
+}
+
+// START GAME
+function reset(){
+ obstacles.forEach(o=>scene.remove(o));
+ coins.forEach(c=>scene.remove(c));
+ obstacles=[];
+ coins=[];
+
+ score=0;
+ coinCount=0;
+ lane=0;
+ speed=14;
+ spawnTimer=0;
+ coinTimer=0;
+ jumping=false;
+ jumpVelocity=0;
+ player.position.set(0,0,2);
+
+ document.getElementById("score").textContent="0";
+ document.getElementById("coins").textContent="0";
+ document.getElementById("menu").style.display="none";
+
+ running=true;
+ clock.getDelta();
+}
+
+document.getElementById("start").onclick=reset;
+
+// GAME OVER
+function gameOver(){
+ running=false;
+ document.getElementById("menu").innerHTML=
+ "<h1>GAME OVER</h1>"+
+ "<h2>Score: "+Math.floor(score)+"</h2>"+
+ "<h2>Coins: "+coinCount+"</h2>"+
+ "<button id='restart'>PLAY AGAIN</button>";
+ document.getElementById("menu").style.display="flex";
+ document.getElementById("restart").onclick=reset;
+}
+
+// ANIMATION
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),0.04);
+
+ if(running){
+
+  score+=dt*10;
+  speed=Math.min(27,speed+dt*0.15);
+
+  document.getElementById("score").textContent=
+  Math.floor(score);
+  document.getElementById("coins").textContent=coinCount;
+
+  // LANE MOVEMENT
+  player.position.x+=(lane*3-player.position.x)*Math.min(1,dt*12);
+
+  // JUMP PHYSICS
+  if(jumping){
+   player.position.y+=jumpVelocity*dt;
+   jumpVelocity-=25*dt;
+
+   if(player.position.y<=0){
+    player.position.y=0;
+    jumping=false;
+    jumpVelocity=0;
+   }
+  }
+
+  // RUNNING ANIMATION
+  const t=performance.now()*0.012;
+  if(!jumping){
+   legL.rotation.x=Math.sin(t)*0.8;
+   legR.rotation.x=-Math.sin(t)*0.8;
+   armL.rotation.x=-Math.sin(t)*0.7;
+   armR.rotation.x=Math.sin(t)*0.7;
+  }
+
+  // ROAD MOVEMENT
+  lines.forEach(line=>{
+   line.position.z+=speed*dt;
+   if(line.position.z>8)line.position.z-=112;
+  });
+
+  // SPAWNING
+  spawnTimer+=dt;
+  coinTimer+=dt;
+
+  if(spawnTimer>1.4){
+   spawnObstacle();
+   spawnTimer=0;
+  }
+  if(coinTimer>1){
+   spawnCoin();
+   coinTimer=0;
+  }
+
+  // OBSTACLES
+  for(let i=obstacles.length-1;i>=0;i--){
+   const o=obstacles[i];
+   o.position.z+=speed*dt;
+
+   if(Math.abs(o.position.z-2)<1.0 &&
+      Math.abs(o.position.x-player.position.x)<1.2){
+
+    if(player.position.y<1.15){
+     gameOver();
+     break;
+    }
+   }
+
+   if(o.position.z>12){
+    scene.remove(o);
+    obstacles.splice(i,1);
+   }
+  }
+
+  // COINS
+  for(let i=coins.length-1;i>=0;i--){
+   const c=coins[i];
+   c.position.z+=speed*dt;
+   c.rotation.y+=dt*5;
+
+   if(Math.abs(c.position.z-2)<1.1 &&
+      Math.abs(c.position.x-player.position.x)<1.2 &&
+      Math.abs(c.position.y-(1.5+player.position.y))<1.5){
+
+    coinCount++;
+    score+=10;
+    scene.remove(c);
+    coins.splice(i,1);
+    continue;
+   }
+
+   if(c.position.z>12){
+    scene.remove(c);
+    coins.splice(i,1);
+   }
+  }
+ }
+
+ renderer.render(scene,camera);
+}
+
+animate();
+
+// RESIZE
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
 </body>
 </html>
